@@ -17,7 +17,7 @@ function App() {
   const [qr, setQr] = useState('');
   const [qrKey, setQrKey] = useState('');
   const [loginState, setLoginState] = useState('idle');
-  const [cookie, setCookie] = useState(() => sessionStorage.getItem('netease-cookie') || '');
+  const [cookie, setCookie] = useState('');
   const [account, setAccount] = useState('');
   const [error, setError] = useState('');
   const audioRef = useRef(null);
@@ -33,8 +33,8 @@ function App() {
 
   useEffect(() => {
     if (!cookie) return;
-    api('/api/login/status', { headers: { 'x-netease-cookie': cookie } })
-      .then(data => setAccount(data.data?.profile?.nickname || data.profile?.nickname || '已登录'))
+    api('/api/login/status')
+      .then(data => { setAccount(data.data?.profile?.nickname || '已登录'); if (!data.loggedIn) setCookie(''); })
       .catch(() => {});
   }, [cookie]);
 
@@ -43,7 +43,7 @@ function App() {
     setActive(index);
     setError('');
     try {
-      const data = await api(`/api/song/url?id=${song.id}`, { headers: { 'x-netease-cookie': cookie } });
+      const data = await api(`/api/song/url?id=${song.id}`);
       const track = data.data?.[0];
       if (!track?.url) throw new Error('网易云暂未提供这首歌的播放地址');
       if (audioRef.current) {
@@ -70,7 +70,7 @@ function App() {
           const result = await api(`/api/login/qr/check?key=${encodeURIComponent(key)}`);
           if (result.code === 803) {
             clearInterval(pollRef.current);
-            if (result.cookie) { setCookie(result.cookie); sessionStorage.setItem('netease-cookie', result.cookie); }
+            setCookie('server-session');
             setLoginState('success');
             setAccount('网易云用户');
           } else if (result.code === 800) {
@@ -83,7 +83,7 @@ function App() {
 
   const closeLogin = () => { clearInterval(pollRef.current); setLoginOpen(false); };
   const logout = () => {
-    sessionStorage.removeItem('netease-cookie'); setCookie(''); setAccount('');
+    api('/api/logout', { method: 'POST' }).catch(() => {}); setCookie(''); setAccount('');
     setLoginOpen(false); clearInterval(pollRef.current);
   };
 
