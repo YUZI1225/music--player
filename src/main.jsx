@@ -109,7 +109,7 @@ function App() {
           if (Math.abs(offset) > 5) return null;
           const album = song.al || song.album || {};
           return <button key={song.id} className={`cover-card ${offset === 0 ? 'selected' : ''}`}
-            style={{ '--offset': offset, '--distance': Math.abs(offset) }}
+            style={{ transform: `translate(-50%,-50%) translateX(${offset * 22}vw) translateZ(${Math.abs(offset) * -115}px) rotateY(${offset * -30}deg) scale(${1 - Math.abs(offset) * .105})`, opacity: 1 - Math.abs(offset) * .13, zIndex: 10 - Math.abs(offset), filter: `brightness(${1 - Math.abs(offset) * .13})` }}
             onClick={() => startSong(song, index)} aria-label={`播放 ${song.name}`}>
             <img src={album.picUrl} alt="" />
             <span className="cover-caption"><b>{song.name}</b><small>{song.ar?.map(a => a.name).join(' / ') || song.artists?.map(a => a.name).join(' / ')}</small></span>
