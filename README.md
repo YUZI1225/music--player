@@ -1,30 +1,38 @@
 # Music Player
 
-A minimal cover-flow music player using NetEase Cloud Music data and QR-code login.
+A cover-flow music player using NetEase Cloud Music data and QR-code login.
 
 ## Requirements
 
 - Node.js 20+
-- A running instance of [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi) (default: `http://127.0.0.1:3001`)
 
 ## Run locally
 
 ```bash
 npm install
-# Start NeteaseCloudMusicApi separately on port 3001
 npm run server
+```
+
+In another terminal, run:
+
+```bash
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal.
+Open the Vite URL printed in the terminal. The Express backend includes the NetEase request implementation; no separately hosted or locally installed NetEase API service is required.
 
-If the API service runs elsewhere, set `NETEASE_API_BASE` before starting the server.
+## Login and privacy
+
+- Scan the QR code with the NetEase Cloud Music app.
+- The backend receives and keeps the login Cookie in server memory.
+- The Cookie is not returned to the browser or committed to the repository.
+- Restarting the backend clears the in-memory login; scan again to sign in.
 
 ## Scope
 
 - Cover-flow presentation based on the supplied reference.
 - NetEase Cloud Music QR-code login.
-- Song artwork, metadata and playable URLs fetched from the NetEase API.
+- Song artwork, metadata and playable URLs fetched through the bundled Node.js client.
 - No generated artwork or unrelated extra features.
 
-The QR login and playback depend on a reachable, compatible NeteaseCloudMusicApi instance. This repository does not bundle that third-party service.
+Availability of individual tracks depends on NetEase service, account permissions, region and copyright restrictions.
