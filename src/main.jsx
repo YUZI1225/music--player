@@ -2,8 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
 const api = async (path, options = {}) => {
-  const response = await fetch(path, options);
+  const headers = new Headers(options.headers || {});
+  const sessionToken = localStorage.getItem('netease-session');
+  if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
+  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const data = await response.json();
   if (!response.ok) throw new Error(data.message || '请求失败');
   return data;
@@ -17,7 +22,7 @@ function App() {
   const [qr, setQr] = useState('');
   const [qrKey, setQrKey] = useState('');
   const [loginState, setLoginState] = useState('idle');
-  const [cookie, setCookie] = useState('');
+  const [sessionToken, setSessionToken] = useState(() => localStorage.getItem('netease-session') || '');
   const [account, setAccount] = useState('');
   const [error, setError] = useState('');
   const audioRef = useRef(null);
@@ -32,11 +37,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!cookie) return;
+    if (!sessionToken) return;
     api('/api/login/status')
-      .then(data => { setAccount(data.data?.profile?.nickname || '已登录'); if (!data.loggedIn) setCookie(''); })
+      .then(data => { setAccount(data.data?.profile?.nickname || '已登录'); if (!data.loggedIn) { localStorage.removeItem('netease-session'); setSessionToken(''); } })
       .catch(() => {});
-  }, [cookie]);
+  }, [sessionToken]);
 
   const current = songs[active];
   const startSong = async (song, index) => {
@@ -70,7 +75,9 @@ function App() {
           const result = await api(`/api/login/qr/check?key=${encodeURIComponent(key)}`);
           if (result.code === 803) {
             clearInterval(pollRef.current);
-            setCookie('server-session');
+            if (!result.sessionToken) throw new Error('登录成功但服务器未创建会话');
+            localStorage.setItem('netease-session', result.sessionToken);
+            setSessionToken(result.sessionToken);
             setLoginState('success');
             setAccount('网易云用户');
           } else if (result.code === 800) {
@@ -83,7 +90,7 @@ function App() {
 
   const closeLogin = () => { clearInterval(pollRef.current); setLoginOpen(false); };
   const logout = () => {
-    api('/api/logout', { method: 'POST' }).catch(() => {}); setCookie(''); setAccount('');
+    api('/api/logout', { method: 'POST' }).catch(() => {}); localStorage.removeItem('netease-session'); setSessionToken(''); setAccount('');
     setLoginOpen(false); clearInterval(pollRef.current);
   };
 
@@ -97,7 +104,7 @@ function App() {
     <header className="topbar">
       <button className="info-button" aria-label="项目说明" title="网易云音乐播放器">i</button>
       <div className="account-area">
-        {cookie ? <><span className="account-name">{account || '网易云已登录'}</span><button className="login-pill" onClick={logout}>退出登录</button></> :
+        {sessionToken ? <><span className="account-name">{account || '网易云已登录'}</span><button className="login-pill" onClick={logout}>退出登录</button></> :
           <button className="login-pill" onClick={openLogin}><span className="clock-icon">◷</span> 登录网易云</button>}
       </div>
     </header>

@@ -1,16 +1,40 @@
+import crypto from 'node:crypto';
 import express from 'express';
+import cors from 'cors';
 import Meting from 'music-api';
 import QRCode from 'qrcode';
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
 const qrSessions = new Map();
-let neteaseCookie = '';
+const userSessions = new Map();
 
+const allowedOrigins = new Set([
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...(process.env.CORS_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)
+]);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed'));
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(express.json());
 
 const parse = value => typeof value === 'string' ? JSON.parse(value) : value;
-const client = (cookie = neteaseCookie) => {
+const sessionCookie = req => {
+  const authorization = req.get('authorization') || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  return userSessions.get(token) || '';
+};
+const client = (cookie = '') => {
   const meting = new Meting('netease');
   if (cookie) meting.cookie(cookie);
   return meting;
@@ -49,9 +73,10 @@ app.get('/api/login/qr/check', async (req, res) => {
     const result = parse(await session.meting.loginQrCheck(key));
     if (result.code === 803) {
       if (!result.cookie) throw new Error('网易云登录成功，但没有返回 Cookie');
-      neteaseCookie = result.cookie;
+      const sessionToken = crypto.randomUUID();
+      userSessions.set(sessionToken, result.cookie);
       qrSessions.delete(key);
-      return res.json({ code: 803, message: '登录成功' });
+      return res.json({ code: 803, message: '登录成功', sessionToken });
     }
     res.json({ code: result.code, message: result.message || '' });
   } catch (error) {
@@ -59,10 +84,11 @@ app.get('/api/login/qr/check', async (req, res) => {
   }
 });
 
-app.get('/api/login/status', async (_req, res) => {
-  if (!neteaseCookie) return res.json({ data: { profile: null }, loggedIn: false });
+app.get('/api/login/status', async (req, res) => {
+  const cookie = sessionCookie(req);
+  if (!cookie) return res.json({ data: { profile: null }, loggedIn: false });
   try {
-    const result = parse(await client()._exec({
+    const result = parse(await client(cookie)._exec({
       method: 'POST',
       url: 'https://music.163.com/weapi/w/nuser/account/get',
       body: {},
@@ -75,15 +101,16 @@ app.get('/api/login/status', async (_req, res) => {
   }
 });
 
-app.post('/api/logout', (_req, res) => {
-  neteaseCookie = '';
-  qrSessions.clear();
+app.post('/api/logout', (req, res) => {
+  const authorization = req.get('authorization') || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  if (token) userSessions.delete(token);
   res.json({ ok: true });
 });
 
-app.get('/api/songs', async (_req, res) => {
+app.get('/api/songs', async (req, res) => {
   try {
-    const result = parse(await client().search('华语流行', { limit: 30, page: 1 }));
+    const result = parse(await client(sessionCookie(req)).search('华语流行', { limit: 30, page: 1 }));
     const songs = Array.isArray(result) ? result : (result?.result?.songs || result?.songs || []);
     res.json({ result: songs });
   } catch (error) {
@@ -94,7 +121,7 @@ app.get('/api/songs', async (_req, res) => {
 app.get('/api/song/url', async (req, res) => {
   try {
     if (!req.query.id) return res.status(400).json({ message: '缺少歌曲 ID' });
-    const result = parse(await client().url(String(req.query.id), 320));
+    const result = parse(await client(sessionCookie(req)).url(String(req.query.id), 320));
     res.json({ data: [{ url: result?.url || '', br: result?.br || 0, size: result?.size || 0 }] });
   } catch (error) {
     res.status(502).json({ message: '歌曲播放地址获取失败', detail: error.message });

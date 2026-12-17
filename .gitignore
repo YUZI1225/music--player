@@ -2,3 +2,9 @@ node_modules
 dist
 .env
 .DS_Store
+ios/
+*.p12
+*.mobileprovision
+*.xcarchive
+*.ipa
+ExportOptions.plist
